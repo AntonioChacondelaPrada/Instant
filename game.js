@@ -42,7 +42,8 @@ const state = {
   keys: {},
   gameOver: false,
   winner: "",
-  lastTime: performance.now()
+  lastTime: performance.now(),
+  pointerLocked: false
 };
 
 const FOV = Math.PI / 3;
@@ -274,25 +275,25 @@ function updatePlayer(delta) {
     return;
   }
 
-  const turnSpeed = 2.6;
   const moveSpeed = 2.1;
-
-  if (state.keys.ArrowLeft) {
-    player.angle -= turnSpeed * delta;
-  }
-  if (state.keys.ArrowRight) {
-    player.angle += turnSpeed * delta;
-  }
-
-  player.angle = normalizeAngle(player.angle);
+  const strafeSpeed = 1.8;
 
   const dirX = Math.cos(player.angle);
   const dirY = Math.sin(player.angle);
-  if (state.keys.ArrowUp) {
+  const rightX = Math.cos(player.angle + Math.PI / 2);
+  const rightY = Math.sin(player.angle + Math.PI / 2);
+
+  if (state.keys.KeyW) {
     moveEntity(player, dirX * moveSpeed * delta, dirY * moveSpeed * delta);
   }
-  if (state.keys.ArrowDown) {
+  if (state.keys.KeyS) {
     moveEntity(player, -dirX * moveSpeed * delta, -dirY * moveSpeed * delta);
+  }
+  if (state.keys.KeyA) {
+    moveEntity(player, -rightX * strafeSpeed * delta, -rightY * strafeSpeed * delta);
+  }
+  if (state.keys.KeyD) {
+    moveEntity(player, rightX * strafeSpeed * delta, rightY * strafeSpeed * delta);
   }
 }
 
@@ -305,22 +306,9 @@ function updateHUD() {
 
 function getInputAction(event) {
   const code = event.code || "";
-  const key = event.key || "";
 
-  if (code === "ArrowLeft" || key === "ArrowLeft" || key === "Left") {
-    return "ArrowLeft";
-  }
-  if (code === "ArrowRight" || key === "ArrowRight" || key === "Right") {
-    return "ArrowRight";
-  }
-  if (code === "ArrowUp" || key === "ArrowUp" || key === "Up") {
-    return "ArrowUp";
-  }
-  if (code === "ArrowDown" || key === "ArrowDown" || key === "Down") {
-    return "ArrowDown";
-  }
-  if (code === "Space" || key === " " || key === "Spacebar") {
-    return "Space";
+  if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(code)) {
+    return code;
   }
 
   return null;
@@ -359,7 +347,7 @@ function resetGame() {
 
   state.gameOver = false;
   state.winner = "";
-  statusText.textContent = "Survive and eliminate the opponent.";
+  statusText.textContent = "Click the game view to lock mouse.";
   updateHUD();
 }
 
@@ -369,15 +357,8 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(action)) {
-    event.preventDefault();
-  }
-
-  if (action === "Space") {
-    playerShoot();
-  } else {
-    state.keys[action] = true;
-  }
+  event.preventDefault();
+  state.keys[action] = true;
 });
 
 window.addEventListener("keyup", (event) => {
@@ -386,6 +367,44 @@ window.addEventListener("keyup", (event) => {
     return;
   }
   state.keys[action] = false;
+});
+
+canvas.addEventListener("click", () => {
+  if (document.pointerLockElement !== canvas) {
+    canvas.requestPointerLock();
+  }
+});
+
+document.addEventListener("pointerlockchange", () => {
+  state.pointerLocked = document.pointerLockElement === canvas;
+  if (state.pointerLocked) {
+    statusText.textContent = "Pointer locked: aim with mouse, left click to fire.";
+  } else if (!state.gameOver) {
+    statusText.textContent = "Click the game view to lock mouse.";
+  }
+});
+
+document.addEventListener("mousemove", (event) => {
+  if (!state.pointerLocked || state.gameOver) {
+    return;
+  }
+  const lookSensitivity = 0.0025;
+  player.angle = normalizeAngle(player.angle + event.movementX * lookSensitivity);
+});
+
+document.addEventListener("mousedown", (event) => {
+  if (event.button !== 0) {
+    return;
+  }
+
+  if (!state.pointerLocked) {
+    if (canvas.contains(event.target)) {
+      canvas.requestPointerLock();
+    }
+    return;
+  }
+
+  playerShoot();
 });
 
 restartBtn.addEventListener("click", resetGame);
